@@ -21,7 +21,7 @@ cd home-inventory
 docker compose up -d --build
 ```
 
-Then open `http://<your-server-ip>:8080` on your phone or computer.
+Then open `http://<your-server-ip>:8765` on your phone or computer.
 
 Your data is saved to `./data/inventory.db` next to `docker-compose.yml`, so it survives restarts, rebuilds, and updates.
 
@@ -39,7 +39,7 @@ The image is public, so no login is needed.
 | View logs | `docker compose logs -f` |
 | Update after editing files | `docker compose up -d --build` |
 | Back up | copy `data/inventory.db` somewhere safe (stop the container first for a clean copy) |
-| Change port | edit `"8080:8080"` in `docker-compose.yml` to e.g. `"9000:8080"` |
+| Change port | edit `"8765:8080"` in the compose file to e.g. `"9000:8080"` |
 
 ## Without Compose
 

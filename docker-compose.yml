@@ -3,7 +3,7 @@ services:
     build: .
     container_name: home-inventory
     ports:
-      - "8080:8080"
+      - "8765:8080"
     volumes:
       - ./data:/data
     restart: unless-stopped

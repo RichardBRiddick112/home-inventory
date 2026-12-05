@@ -1,6 +1,6 @@
 # Home Inventory: install with just this file (Unraid Compose Manager, Portainer,
 # Synology, or `docker compose -f docker-compose.install.yml up -d`).
-# Then open http://<your-server-ip>:8080
+# Then open http://<your-server-ip>:8765
 #
 # The image is built automatically by GitHub Actions on every push to main and
 # published to GitHub Container Registry (ghcr.io).
@@ -13,7 +13,7 @@ services:
     image: ghcr.io/richardbriddick112/home-inventory:latest
     container_name: home-inventory
     ports:
-      - "8080:8080"   # change the left number to use another port, e.g. "9000:8080"
+      - "8765:8080"   # host port 8765; change the left number if it is taken
     volumes:
       - /mnt/user/appdata/home-inventory:/data   # your inventory database lives here
     environment:
