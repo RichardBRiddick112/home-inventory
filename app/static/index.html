@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f6f4f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Inventory">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
+<title>Home Inventory</title>
+<style>
+  :root {
+    --bg: #f4f5f2; --card: #fff; --text: #1d2420; --muted: #6b746e;
+    --accent: #2f6f4f; --accent-soft: #e3efe8; --danger: #b3261e; --border: #dfe3df;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141816; --card: #1e2421; --text: #e8ece9; --muted: #9aa49e;
+            --accent: #6cc196; --accent-soft: #23362c; --danger: #ff8a80; --border: #2e3631; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--accent); color: #fff;
+    padding: calc(env(safe-area-inset-top) + 10px) 14px 12px; }
+  @media (prefers-color-scheme: dark) { header { background: #1b3a2a; } }
+  .topbar { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+  .topbar h1 { font-size: 19px; margin: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .iconbtn { background: rgba(255,255,255,.15); color: #fff; border: 0; border-radius: 10px;
+    min-width: 40px; height: 40px; font-size: 20px; cursor: pointer; }
+  .search { margin-top: 10px; position: relative; }
+  .search input { width: 100%; padding: 12px 14px 12px 40px; border-radius: 12px; border: 0;
+    font-size: 16px; background: #fff; color: #1d2420; }
+  .search::before { content: "🔍"; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 16px; opacity: .6; }
+  main { padding: 14px 14px calc(env(safe-area-inset-bottom) + 90px); max-width: 720px; margin: 0 auto; }
+  .crumbs { font-size: 14px; color: var(--muted); margin: 0 0 10px; }
+  .crumbs a { color: var(--accent); text-decoration: none; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 20px 4px 8px; }
+  .list { background: var(--card); border-radius: var(--radius); border: 1px solid var(--border); overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 14px; border-top: 1px solid var(--border);
+    text-decoration: none; color: inherit; cursor: pointer; }
+  .row:first-child { border-top: 0; }
+  .row:active { background: var(--accent-soft); }
+  .row .emoji { font-size: 22px; width: 30px; text-align: center; }
+  .row .main { flex: 1; min-width: 0; }
+  .row .title { font-weight: 600; overflow-wrap: anywhere; }
+  .row .sub { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .row .chev { color: var(--muted); font-size: 20px; }
+  .qty { background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 13px;
+    border-radius: 999px; padding: 2px 9px; }
+  .empty { padding: 22px 14px; text-align: center; color: var(--muted); }
+  .loc { display: inline-block; background: var(--accent-soft); color: var(--accent); border-radius: 8px;
+    padding: 1px 7px; font-size: 13px; font-weight: 600; margin-top: 3px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .btn { border: 0; border-radius: 12px; padding: 12px 16px; font-size: 16px; font-weight: 600; cursor: pointer;
+    background: var(--accent-soft); color: var(--accent); }
+  .btn.primary { background: var(--accent); color: #fff; }
+  @media (prefers-color-scheme: dark) { .btn.primary { color: #0d1a13; } }
+  .btn.danger { background: transparent; color: var(--danger); }
+  .btn.small { padding: 8px 12px; font-size: 14px; }
+  .fab { position: fixed; right: 18px; bottom: calc(env(safe-area-inset-bottom) + 18px); z-index: 6;
+    border-radius: 999px; padding: 16px 22px; font-size: 17px; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+  /* bottom sheet */
+  .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
+  .sheet { background: var(--card); width: 100%; max-width: 560px; border-radius: 18px 18px 0 0;
+    padding: 18px 16px calc(env(safe-area-inset-bottom) + 18px); max-height: 90vh; overflow: auto;
+    animation: up .18s ease-out; }
+  @media (min-width: 600px) { .backdrop { align-items: center; } .sheet { border-radius: 18px; } }
+  @keyframes up { from { transform: translateY(30px); opacity: .5; } }
+  .sheet h3 { margin: 0 0 14px; font-size: 18px; }
+  .sheet label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 5px; font-weight: 600; }
+  .sheet input, .sheet select, .sheet textarea { width: 100%; padding: 12px; font-size: 16px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text); font-family: inherit; }
+  .sheet .actions { justify-content: flex-end; margin-top: 18px; }
+  .sheet .menu .row { padding: 15px 6px; }
+  .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 90px); transform: translateX(-50%);
+    background: #222; color: #fff; padding: 10px 16px; border-radius: 10px; z-index: 30; font-size: 15px; max-width: 90vw; }
+</style>
+</head>
+<body>
+<header>
+  <div class="topbar">
+    <button class="iconbtn" id="back" aria-label="Back" hidden>‹</button>
+    <h1 id="title">Home Inventory</h1>
+    <button class="iconbtn" id="more" aria-label="Options" hidden>⋯</button>
+  </div>
+  <div class="search"><input id="q" type="search" placeholder="Search all items…" autocomplete="off" enterkeyhint="search"></div>
+</header>
+<main id="view"></main>
+<button class="btn primary fab" id="fab" hidden></button>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const view = $("#view");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function api(method, path, body) {
+  const res = await fetch("/api/" + path, {
+    method, headers: body ? {"Content-Type": "application/json"} : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+function toast(msg) {
+  document.querySelectorAll(".toast").forEach(t => t.remove());
+  const t = document.createElement("div");
+  t.className = "toast"; t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2200);
+}
+
+/* ---------- bottom sheet helpers ---------- */
+function sheet(html, onMount) {
+  const bd = document.createElement("div");
+  bd.className = "backdrop";
+  bd.innerHTML = `<div class="sheet" role="dialog">${html}</div>`;
+  const close = () => bd.remove();
+  bd.addEventListener("click", e => { if (e.target === bd) close(); });
+  document.body.appendChild(bd);
+  onMount && onMount(bd, close);
+  const first = bd.querySelector("input, textarea");
+  if (first) setTimeout(() => first.focus(), 50);
+  return close;
+}
+
+// Simple form sheet. fields: [{name,label,type,value,options}]
+function formSheet(title, fields, submitLabel, onSubmit) {
+  const inputs = fields.map(f => {
+    if (f.type === "select") {
+      return `<label>${esc(f.label)}</label><select name="${f.name}">${f.options.map(o =>
+        `<option value="${esc(o.value)}" ${String(o.value) === String(f.value) ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select>`;
+    }
+    if (f.type === "textarea") {
+      return `<label>${esc(f.label)}</label><textarea name="${f.name}" rows="2">${esc(f.value)}</textarea>`;
+    }
+    return `<label>${esc(f.label)}</label><input name="${f.name}" type="${f.type || "text"}" value="${esc(f.value)}"
+      ${f.type === "number" ? 'inputmode="numeric" min="1"' : ""} ${f.required ? "required" : ""}>`;
+  }).join("");
+  sheet(`<h3>${esc(title)}</h3><form>${inputs}
+      <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button>
+      <button class="btn primary">${esc(submitLabel)}</button></div></form>`,
+    (bd, close) => {
+      bd.querySelector("[data-cancel]").onclick = close;
+      bd.querySelector("form").onsubmit = async e => {
+        e.preventDefault();
+        const data = Object.fromEntries(new FormData(e.target));
+        try { await onSubmit(data, close); } catch (err) { toast(err.message); }
+      };
+    });
+}
+
+function menuSheet(title, options) {
+  sheet(`<h3>${esc(title)}</h3><div class="menu">${options.map((o, i) =>
+      `<div class="row" data-i="${i}"><span class="emoji">${o.icon}</span><div class="main title"
+       style="${o.danger ? "color:var(--danger)" : ""}">${esc(o.label)}</div></div>`).join("")}</div>`,
+    (bd, close) => bd.querySelectorAll("[data-i]").forEach(el =>
+      el.onclick = () => { close(); options[el.dataset.i].action(); }));
+}
+
+function confirmSheet(msg, label, onYes) {
+  sheet(`<h3>${esc(msg)}</h3><div class="actions"><button class="btn" data-no>Cancel</button>
+      <button class="btn primary" style="background:var(--danger);color:#fff" data-yes>${esc(label)}</button></div>`,
+    (bd, close) => {
+      bd.querySelector("[data-no]").onclick = close;
+      bd.querySelector("[data-yes]").onclick = async () => { close(); try { await onYes(); } catch (e) { toast(e.message); } };
+    });
+}
+
+/* ---------- rendering helpers ---------- */
+function setChrome({ title, back, fab, more }) {
+  $("#title").textContent = title;
+  $("#back").hidden = !back;
+  $("#back").onclick = back ? () => go(back) : null;
+  $("#fab").hidden = !fab;
+  if (fab) { $("#fab").textContent = fab.label; $("#fab").onclick = fab.action; }
+  $("#more").hidden = !more;
+  $("#more").onclick = more || null;
+  document.title = title + " · Home Inventory";
+}
+
+function locLabel(it) {
+  return esc(it.room_name) + (it.bin_name ? " › " + esc(it.bin_name) : " (no bin)");
+}
+
+function itemRows(items, showLoc) {
+  if (!items.length) return "";
+  return items.map(it => `
+    <div class="row" data-item="${it.id}">
+      <span class="emoji">📦</span>
+      <div class="main">
+        <div class="title">${esc(it.name)}</div>
+        ${showLoc ? `<span class="loc">📍 ${locLabel(it)}</span>` : ""}
+        ${it.notes ? `<div class="sub">${esc(it.notes)}</div>` : ""}
+      </div>
+      ${it.quantity > 1 ? `<span class="qty">×${it.quantity}</span>` : ""}
+    </div>`).join("");
+}
+
+function bindItemRows(items) {
+  view.querySelectorAll("[data-item]").forEach(el => {
+    const it = items.find(i => i.id == el.dataset.item);
+    el.onclick = () => itemMenu(it);
+  });
+}
+
+/* ---------- item actions ---------- */
+function itemMenu(it) {
+  menuSheet(`${it.name} · ${it.room_name}${it.bin_name ? " › " + it.bin_name : ""}`, [
+    { icon: "🔀", label: "Move to another room / bin", action: () => moveItem(it) },
+    { icon: "✏️", label: "Edit", action: () => editItem(it) },
+    { icon: "📍", label: "Go to its location", action: () =>
+        go(it.bin_id ? `#/bin/${it.bin_id}` : `#/room/${it.room_id}`) },
+    { icon: "🗑️", label: "Delete", danger: true, action: () =>
+        confirmSheet(`Delete "${it.name}"?`, "Delete", async () => {
+          await api("DELETE", `items/${it.id}`); toast("Item deleted"); render();
+        }) },
+  ]);
+}
+
+function editItem(it) {
+  formSheet("Edit item", [
+    { name: "name", label: "Name", value: it.name, required: true },
+    { name: "quantity", label: "Quantity", type: "number", value: it.quantity },
+    { name: "notes", label: "Notes (optional)", type: "textarea", value: it.notes },
+  ], "Save", async (d, close) => {
+    await api("PATCH", `items/${it.id}`, { name: d.name, quantity: d.quantity || 1, notes: d.notes });
+    close(); toast("Saved"); render();
+  });
+}
+
+async function moveItem(it) {
+  const [rooms, bins] = await Promise.all([api("GET", "rooms"), api("GET", "bins")]);
+  // Destination list grouped by room: "Room (no bin)" then each bin in that room.
+  const options = [];
+  for (const r of rooms) {
+    options.push({ value: `r${r.id}`, label: `${r.name} — no bin` });
+    for (const b of bins.filter(b => b.room_id === r.id)) options.push({ value: `b${b.id}`, label: `${r.name} › ${b.name}` });
+  }
+  const current = it.bin_id ? `b${it.bin_id}` : `r${it.room_id}`;
+  formSheet(`Move "${it.name}"`, [
+    { name: "dest", label: "Move to", type: "select", value: current, options },
+  ], "Move", async (d, close) => {
+    const body = d.dest.startsWith("b") ? { bin_id: +d.dest.slice(1) } : { room_id: +d.dest.slice(1), bin_id: null };
+    const moved = await api("PATCH", `items/${it.id}`, body);
+    close(); toast(`Moved to ${moved.room_name}${moved.bin_name ? " › " + moved.bin_name : ""}`); render();
+  });
+}
+
+function addItem(location) {
+  formSheet(`Add item to ${location.label}`, [
+    { name: "name", label: "Item name", required: true },
+    { name: "quantity", label: "Quantity", type: "number", value: 1 },
+    { name: "notes", label: "Notes (optional)", type: "textarea" },
+  ], "Add", async (d, close) => {
+    await api("POST", "items", { ...location.ids, name: d.name, quantity: d.quantity || 1, notes: d.notes });
+    close(); toast(`Added "${d.name}"`); render();
+  });
+}
+
+/* ---------- views ---------- */
+async function homeView() {
+  const rooms = await api("GET", "rooms");
+  setChrome({ title: "Home Inventory", fab: { label: "+ Room", action: addRoom } });
+  view.innerHTML = `
+    <h2>Rooms</h2>
+    <div class="list">${rooms.length ? rooms.map(r => `
+      <a class="row" href="#/room/${r.id}">
+        <span class="emoji">🚪</span>
+        <div class="main"><div class="title">${esc(r.name)}</div>
+          <div class="sub">${r.bin_count} bin${r.bin_count == 1 ? "" : "s"} · ${r.item_count} item${r.item_count == 1 ? "" : "s"}</div></div>
+        <span class="chev">›</span>
+      </a>`).join("") : `<div class="empty">No rooms yet. Tap <b>+ Room</b> to add one, like “Office” or “Garage”.</div>`}
+    </div>`;
+}
+
+function addRoom() {
+  formSheet("New room", [{ name: "name", label: "Room name", required: true }], "Add room", async (d, close) => {
+    const r = await api("POST", "rooms", { name: d.name });
+    close(); location.hash = `#/room/${r.id}`;
+  });
+}
+
+async function roomView(id) {
+  const { room, bins, items } = await api("GET", `rooms/${id}`);
+  const loc = { label: room.name, ids: { room_id: room.id } };
+  setChrome({
+    title: room.name, back: "#/",
+    fab: { label: "+ Add", action: () => menuSheet(`Add to ${room.name}`, [
+      { icon: "🗃️", label: "New bin", action: () => addBin(room) },
+      { icon: "📦", label: "Item (not in a bin)", action: () => addItem(loc) },
+    ]) },
+    more: () => menuSheet(room.name, [
+      { icon: "✏️", label: "Rename room", action: () =>
+          formSheet("Rename room", [{ name: "name", label: "Room name", value: room.name, required: true }], "Save",
+            async (d, close) => { await api("PATCH", `rooms/${room.id}`, d); close(); render(); }) },
+      { icon: "🗑️", label: "Delete room", danger: true, action: () =>
+          confirmSheet(`Delete "${room.name}" and everything in it (${bins.length} bins)?`, "Delete",
+            async () => { await api("DELETE", `rooms/${room.id}`); toast("Room deleted"); location.hash = "#/"; }) },
+    ]),
+  });
+  view.innerHTML = `
+    <div class="crumbs"><a href="#/">Home</a> › ${esc(room.name)}</div>
+    <h2>Bins</h2>
+    <div class="list">${bins.length ? bins.map(b => `
+      <a class="row" href="#/bin/${b.id}">
+        <span class="emoji">🗃️</span>
+        <div class="main"><div class="title">${esc(b.name)}</div>
+          <div class="sub">${b.item_count} item${b.item_count == 1 ? "" : "s"}</div></div>
+        <span class="chev">›</span>
+      </a>`).join("") : `<div class="empty">No bins in this room yet.</div>`}
+    </div>
+    <div class="actions"><button class="btn small" id="addBin">+ New bin</button></div>
+    <h2>Not in a bin</h2>
+    <div class="list">${itemRows(items) || `<div class="empty">Nothing loose in this room.</div>`}</div>
+    <div class="actions"><button class="btn small" id="addLoose">+ Add item here</button></div>`;
+  $("#addBin").onclick = () => addBin(room);
+  $("#addLoose").onclick = () => addItem(loc);
+  bindItemRows(items);
+}
+
+function addBin(room) {
+  formSheet(`New bin in ${room.name}`, [{ name: "name", label: "Bin name", required: true }], "Add bin", async (d, close) => {
+    const b = await api("POST", "bins", { room_id: room.id, name: d.name });
+    close(); location.hash = `#/bin/${b.id}`;
+  });
+}
+
+async function binView(id) {
+  const { bin, items } = await api("GET", `bins/${id}`);
+  const loc = { label: bin.name, ids: { bin_id: bin.id } };
+  setChrome({
+    title: bin.name, back: `#/room/${bin.room_id}`,
+    fab: { label: "+ Item", action: () => addItem(loc) },
+    more: () => menuSheet(bin.name, [
+      { icon: "✏️", label: "Rename bin", action: () =>
+          formSheet("Rename bin", [{ name: "name", label: "Bin name", value: bin.name, required: true }], "Save",
+            async (d, close) => { await api("PATCH", `bins/${bin.id}`, d); close(); render(); }) },
+      { icon: "🔀", label: "Move bin to another room", action: async () => {
+          const rooms = await api("GET", "rooms");
+          formSheet(`Move "${bin.name}"`, [{ name: "room_id", label: "Room", type: "select", value: bin.room_id,
+              options: rooms.map(r => ({ value: r.id, label: r.name })) }], "Move",
+            async (d, close) => { await api("PATCH", `bins/${bin.id}`, { room_id: +d.room_id }); close(); toast("Bin moved"); render(); });
+        } },
+      { icon: "📤", label: "Delete bin, keep items in room", action: () =>
+          confirmSheet(`Delete "${bin.name}"? Its items move to ${bin.room_name} (no bin).`, "Delete bin",
+            async () => { await api("DELETE", `bins/${bin.id}?keep_items=1`); toast("Bin deleted"); location.hash = `#/room/${bin.room_id}`; }) },
+      { icon: "🗑️", label: "Delete bin and its items", danger: true, action: () =>
+          confirmSheet(`Delete "${bin.name}" and its ${items.length} item(s)?`, "Delete all",
+            async () => { await api("DELETE", `bins/${bin.id}`); toast("Bin deleted"); location.hash = `#/room/${bin.room_id}`; }) },
+    ]),
+  });
+  view.innerHTML = `
+    <div class="crumbs"><a href="#/">Home</a> › <a href="#/room/${bin.room_id}">${esc(bin.room_name)}</a> › ${esc(bin.name)}</div>
+    <h2>Items in this bin</h2>
+    <div class="list">${itemRows(items) || `<div class="empty">This bin is empty. Tap <b>+ Item</b> to add something.</div>`}</div>`;
+  bindItemRows(items);
+}
+
+async function searchView(term) {
+  const items = await api("GET", "search?q=" + encodeURIComponent(term));
+  setChrome({ title: "Search", back: "#/" });
+  view.innerHTML = `
+    <h2>${items.length} result${items.length == 1 ? "" : "s"} for “${esc(term)}”</h2>
+    <div class="list">${itemRows(items, true) || `<div class="empty">No items match.</div>`}</div>`;
+  bindItemRows(items);
+}
+
+/* ---------- router ---------- */
+let searchTerm = "";
+// Navigate, clearing any active search (also works when the hash is unchanged).
+function go(hash) {
+  searchTerm = ""; $("#q").value = "";
+  if (location.hash === hash || (hash === "#/" && !location.hash)) { render(); window.scrollTo(0, 0); }
+  else location.hash = hash;
+}
+async function render() {
+  try {
+    if (searchTerm) return await searchView(searchTerm);
+    const [, kind, id] = location.hash.split("/");
+    if (kind === "room" && id) return await roomView(id);
+    if (kind === "bin" && id) return await binView(id);
+    return await homeView();
+  } catch (e) {
+    view.innerHTML = `<div class="empty">⚠️ ${esc(e.message)}<br><br><a href="#/">Go home</a></div>`;
+    setChrome({ title: "Home Inventory", back: "#/" });
+  }
+}
+
+let timer;
+$("#q").addEventListener("input", e => {
+  clearTimeout(timer);
+  timer = setTimeout(() => { searchTerm = e.target.value.trim(); render(); }, 200);
+});
+window.addEventListener("hashchange", () => {
+  if (searchTerm) { searchTerm = ""; $("#q").value = ""; }
+  render();
+  window.scrollTo(0, 0);
+});
+render();
+</script>
+</body>
+</html>

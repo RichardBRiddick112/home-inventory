@@ -1,0 +1,9 @@
+services:
+  home-inventory:
+    build: .
+    container_name: home-inventory
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
