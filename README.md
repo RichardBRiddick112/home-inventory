@@ -45,7 +45,7 @@ The image is public, so no login is needed.
 
 ```bash
 docker build -t home-inventory .
-docker run -d --name home-inventory -p 8080:8080 -v "$(pwd)/data:/data" --restart unless-stopped home-inventory
+docker run -d --name home-inventory -p 8765:8080 -v "$(pwd)/data:/data" --restart unless-stopped home-inventory
 ```
 
 ## Notes
@@ -57,7 +57,7 @@ docker run -d --name home-inventory -p 8080:8080 -v "$(pwd)/data:/data" --restar
 
 ```
 Dockerfile           # python:3.13-alpine image
-docker-compose.yml   # port 8080, ./data volume
+docker-compose.yml   # port 8765, ./data volume
 app/server.py        # JSON API + static file server (stdlib only)
 app/static/          # single-page mobile web UI
 ```
