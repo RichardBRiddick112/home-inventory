@@ -25,15 +25,11 @@ Then open `http://<your-server-ip>:8080` on your phone or computer.
 
 Your data is saved to `./data/inventory.db` next to `docker-compose.yml`, so it survives restarts, rebuilds, and updates.
 
-## Install from GitHub (no clone)
+## Install with one file (Unraid, Portainer, Synology)
 
-`docker-compose.install.yml` builds the image straight from this repo, so you can install with just that one file (or paste it into Portainer as a stack):
+GitHub Actions builds a Docker image on every push to `main` and publishes it to `ghcr.io/richardbriddick112/home-inventory:latest`. `docker-compose.install.yml` uses that image, so the server only needs that one file. On Unraid, paste it into a new Compose Manager stack. Data is stored in `/mnt/user/appdata/home-inventory`.
 
-```bash
-docker compose -f docker-compose.install.yml up -d
-```
-
-The repo is private, so Docker needs read access to it. The comments at the top of the file show the options (SSH key, token, or making the repo public). Data is kept in the `home-inventory-data` Docker volume.
+The image is private by default, so either make the package public or run `docker login ghcr.io` on the server once. The comments in the file explain both.
 
 ## Common tasks
 
