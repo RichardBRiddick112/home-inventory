@@ -135,11 +135,15 @@ def get_room(conn, q, body, room_id):
         """,
         (room_id,),
     ).fetchall()
+    bins = [dict(b) for b in bins]
+    for b in bins:  # each bin's items, so the room page can show them in collapsible sections
+        b["items"] = [dict(i) for i in conn.execute(
+            ITEM_SELECT + " WHERE i.bin_id=? ORDER BY i.name COLLATE NOCASE", (b["id"],)).fetchall()]
     loose = conn.execute(
         ITEM_SELECT + " WHERE i.room_id=? AND i.bin_id IS NULL ORDER BY i.name COLLATE NOCASE",
         (room_id,),
     ).fetchall()
-    return {"room": dict(room), "bins": [dict(b) for b in bins], "items": [dict(i) for i in loose]}
+    return {"room": dict(room), "bins": bins, "items": [dict(i) for i in loose]}
 
 
 def update_room(conn, q, body, room_id):

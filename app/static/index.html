@@ -77,6 +77,21 @@
   .sheet .menu .row { padding: 15px 6px; }
   .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 90px); transform: translateX(-50%);
     background: #222; color: #fff; padding: 10px 16px; border-radius: 10px; z-index: 30; font-size: 15px; max-width: 90vw; }
+  .demo { margin: 22px 4px 0; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  details.bin { margin-bottom: 10px; }
+  details.bin > summary { list-style: none; border-top: 0; }
+  details.bin > summary::-webkit-details-marker { display: none; }
+  details.bin[open] > summary { background: var(--accent-soft); }
+  details.bin > summary .btn { text-decoration: none; }
+  .tw { display: inline-block; transition: transform .15s; width: 14px; text-align: center; }
+  details.bin[open] > summary .tw, .row.group.open .tw { transform: rotate(90deg); }
+  .row.nested { padding: 10px 14px 10px 56px; border-top: 1px dashed var(--border); }
+  .row.nested .title { font-weight: 500; font-size: 15px; }
+  .nest { background: var(--bg); }
+  .muted { color: var(--muted); font-style: italic; }
+  .addrow { color: var(--accent); }
+  .addrow .sub { color: var(--accent); font-weight: 600; font-size: 14px; }
+  @media (prefers-reduced-motion: reduce) { .tw { transition: none; } }
 </style>
 </head>
 <body>
@@ -187,24 +202,55 @@ function locLabel(it) {
   return esc(it.room_name) + (it.bin_name ? " › " + esc(it.bin_name) : " (no bin)");
 }
 
-function itemRows(items, showLoc) {
-  if (!items.length) return "";
-  return items.map(it => `
-    <div class="row" data-item="${it.id}">
-      <span class="emoji">📦</span>
+// Items with the same name are grouped into one row with a combined quantity;
+// tap the group to see each entry (its own quantity, notes and location).
+const openGroups = new Set();
+function groupItems(items) {
+  const groups = new Map();
+  for (const it of items) {
+    const key = it.name.trim().toLowerCase();
+    if (!groups.has(key)) groups.set(key, { key, name: it.name, total: 0, entries: [] });
+    const g = groups.get(key); g.total += it.quantity; g.entries.push(it);
+  }
+  return [...groups.values()];
+}
+function itemRow(it, showLoc, nested) {
+  return `
+    <div class="row${nested ? " nested" : ""}" data-item="${it.id}">
+      ${nested ? "" : `<span class="emoji">📦</span>`}
       <div class="main">
-        <div class="title">${esc(it.name)}</div>
+        <div class="title">${nested ? (it.notes ? esc(it.notes) : "<span class=\"muted\">No notes</span>") : esc(it.name)}</div>
         ${showLoc ? `<span class="loc">📍 ${locLabel(it)}</span>` : ""}
-        ${it.notes ? `<div class="sub">${esc(it.notes)}</div>` : ""}
+        ${!nested && it.notes ? `<div class="sub">${esc(it.notes)}</div>` : ""}
       </div>
-      ${it.quantity > 1 ? `<span class="qty">×${it.quantity}</span>` : ""}
-    </div>`).join("");
+      <span class="qty">×${it.quantity}</span>
+    </div>`;
+}
+function itemRows(items, showLoc, scope = "") {
+  if (!items.length) return "";
+  return groupItems(items).map(g => {
+    if (g.entries.length === 1) return itemRow(g.entries[0], showLoc);
+    const gid = scope + ":" + g.key, open = openGroups.has(gid);
+    return `
+    <div class="row group${open ? " open" : ""}" data-group="${esc(gid)}">
+      <span class="emoji">📦</span>
+      <div class="main"><div class="title">${esc(g.name)}</div>
+        <div class="sub">${g.entries.length} entries</div></div>
+      <span class="qty">×${g.total}</span><span class="chev tw">›</span>
+    </div>
+    <div class="nest"${open ? "" : " hidden"}>${g.entries.map(it => itemRow(it, showLoc, true)).join("")}</div>`;
+  }).join("");
 }
 
 function bindItemRows(items) {
   view.querySelectorAll("[data-item]").forEach(el => {
     const it = items.find(i => i.id == el.dataset.item);
     el.onclick = () => itemMenu(it);
+  });
+  view.querySelectorAll("[data-group]").forEach(el => el.onclick = () => {
+    const gid = el.dataset.group, nest = el.nextElementSibling;
+    nest.hidden = !nest.hidden; el.classList.toggle("open", !nest.hidden);
+    nest.hidden ? openGroups.delete(gid) : openGroups.add(gid);
   });
 }
 
@@ -214,7 +260,7 @@ function itemMenu(it) {
     { icon: "🔀", label: "Move to another room / bin", action: () => moveItem(it) },
     { icon: "✏️", label: "Edit", action: () => editItem(it) },
     { icon: "📍", label: "Go to its location", action: () =>
-        go(it.bin_id ? `#/bin/${it.bin_id}` : `#/room/${it.room_id}`) },
+        go(it.bin_id ? `#bin-${it.bin_id}` : `#room-${it.room_id}`) },
     { icon: "🗑️", label: "Delete", danger: true, action: () =>
         confirmSheet(`Delete "${it.name}"?`, "Delete", async () => {
           await api("DELETE", `items/${it.id}`); toast("Item deleted"); render();
@@ -251,48 +297,66 @@ async function moveItem(it) {
   });
 }
 
-function addItem(location) {
-  formSheet(`Add item to ${location.label}`, [
+// Add an item from anywhere. `ids` ({room_id} or {bin_id}) only picks the default location.
+async function addItem(ids = {}) {
+  const [rooms, bins] = await Promise.all([api("GET", "rooms"), api("GET", "bins")]);
+  if (!rooms.length) { toast("Add a room first"); return addRoom(); }
+  const options = [];
+  for (const r of rooms) {
+    for (const b of bins.filter(b => b.room_id === r.id)) options.push({ value: `b${b.id}`, label: `${r.name} › ${b.name}` });
+    options.push({ value: `r${r.id}`, label: `${r.name} — not in a bin` });
+  }
+  const current = ids.bin_id ? `b${ids.bin_id}` : ids.room_id ? `r${ids.room_id}` : options[0].value;
+  formSheet("Add item", [
     { name: "name", label: "Item name", required: true },
+    { name: "dest", label: "Where is it stored?", type: "select", value: current, options },
     { name: "quantity", label: "Quantity", type: "number", value: 1 },
     { name: "notes", label: "Notes (optional)", type: "textarea" },
   ], "Add", async (d, close) => {
-    await api("POST", "items", { ...location.ids, name: d.name, quantity: d.quantity || 1, notes: d.notes });
-    close(); toast(`Added "${d.name}"`); render();
+    const where = d.dest.startsWith("b") ? { bin_id: +d.dest.slice(1) } : { room_id: +d.dest.slice(1) };
+    const it = await api("POST", "items", { ...where, name: d.name, quantity: d.quantity || 1, notes: d.notes });
+    close(); toast(`Added "${it.name}" to ${it.room_name}${it.bin_name ? " › " + it.bin_name : ""}`); render();
   });
 }
 
 /* ---------- views ---------- */
 async function homeView() {
   const rooms = await api("GET", "rooms");
-  setChrome({ title: "Home Inventory", fab: { label: "+ Room", action: addRoom } });
+  setChrome({ title: "Home Inventory", fab: { label: "+ Add", action: () => menuSheet("Add", [
+    { icon: "📦", label: "Item", action: () => addItem() },
+    { icon: "🚪", label: "Room", action: addRoom },
+  ]) } });
   view.innerHTML = `
     <h2>Rooms</h2>
     <div class="list">${rooms.length ? rooms.map(r => `
-      <a class="row" href="#/room/${r.id}">
+      <a class="row" href="#room-${r.id}">
         <span class="emoji">🚪</span>
         <div class="main"><div class="title">${esc(r.name)}</div>
           <div class="sub">${r.bin_count} bin${r.bin_count == 1 ? "" : "s"} · ${r.item_count} item${r.item_count == 1 ? "" : "s"}</div></div>
         <span class="chev">›</span>
-      </a>`).join("") : `<div class="empty">No rooms yet. Tap <b>+ Room</b> to add one, like “Office” or “Garage”.</div>`}
-    </div>`;
+      </a>`).join("") : `<div class="empty">No rooms yet. Tap <b>+ Add</b> to add one, like “Office” or “Garage”.</div>`}
+    </div>
+`;
 }
 
 function addRoom() {
   formSheet("New room", [{ name: "name", label: "Room name", required: true }], "Add room", async (d, close) => {
     const r = await api("POST", "rooms", { name: d.name });
-    close(); location.hash = `#/room/${r.id}`;
+    close(); location.hash = `#room-${r.id}`;
   });
 }
 
+let openBins = new Set();  // bins start collapsed; remember the ones opened
+try { openBins = new Set(JSON.parse(localStorage.getItem("home-inventory-open-bins") || "[]")); } catch (e) {}
+function saveOpenBins() { try { localStorage.setItem("home-inventory-open-bins", JSON.stringify([...openBins])); } catch (e) {} }
+
 async function roomView(id) {
   const { room, bins, items } = await api("GET", `rooms/${id}`);
-  const loc = { label: room.name, ids: { room_id: room.id } };
   setChrome({
-    title: room.name, back: "#/",
+    title: room.name, back: "#home",
     fab: { label: "+ Add", action: () => menuSheet(`Add to ${room.name}`, [
       { icon: "🗃️", label: "New bin", action: () => addBin(room) },
-      { icon: "📦", label: "Item (not in a bin)", action: () => addItem(loc) },
+      { icon: "📦", label: "Item", action: () => addItem({ room_id: room.id }) },
     ]) },
     more: () => menuSheet(room.name, [
       { icon: "✏️", label: "Rename room", action: () =>
@@ -300,42 +364,49 @@ async function roomView(id) {
             async (d, close) => { await api("PATCH", `rooms/${room.id}`, d); close(); render(); }) },
       { icon: "🗑️", label: "Delete room", danger: true, action: () =>
           confirmSheet(`Delete "${room.name}" and everything in it (${bins.length} bins)?`, "Delete",
-            async () => { await api("DELETE", `rooms/${room.id}`); toast("Room deleted"); location.hash = "#/"; }) },
+            async () => { await api("DELETE", `rooms/${room.id}`); toast("Room deleted"); location.hash = "#home"; }) },
     ]),
   });
   view.innerHTML = `
-    <div class="crumbs"><a href="#/">Home</a> › ${esc(room.name)}</div>
+    <div class="crumbs"><a href="#home">Home</a> › ${esc(room.name)}</div>
     <h2>Bins</h2>
-    <div class="list">${bins.length ? bins.map(b => `
-      <a class="row" href="#/bin/${b.id}">
-        <span class="emoji">🗃️</span>
-        <div class="main"><div class="title">${esc(b.name)}</div>
-          <div class="sub">${b.item_count} item${b.item_count == 1 ? "" : "s"}</div></div>
-        <span class="chev">›</span>
-      </a>`).join("") : `<div class="empty">No bins in this room yet.</div>`}
-    </div>
+    ${bins.length ? bins.map(b => `
+      <details class="list bin" data-bin="${b.id}" ${openBins.has(b.id) ? "open" : ""}>
+        <summary class="row">
+          <span class="chev tw">›</span>
+          <span class="emoji">🗃️</span>
+          <div class="main"><div class="title">${esc(b.name)}</div>
+            <div class="sub">${b.item_count} item${b.item_count == 1 ? "" : "s"} · ${b.items.reduce((n, i) => n + i.quantity, 0)} total</div></div>
+          <a class="btn small" href="#bin-${b.id}" title="Open bin">Open</a>
+        </summary>
+        ${itemRows(b.items, false, "b" + b.id) || `<div class="empty">This bin is empty.</div>`}
+        <div class="row addrow" data-addto="${b.id}"><span class="emoji">＋</span><div class="main sub">Add item to ${esc(b.name)}</div></div>
+      </details>`).join("") : `<div class="list"><div class="empty">No bins in this room yet.</div></div>`}
     <div class="actions"><button class="btn small" id="addBin">+ New bin</button></div>
     <h2>Not in a bin</h2>
-    <div class="list">${itemRows(items) || `<div class="empty">Nothing loose in this room.</div>`}</div>
+    <div class="list">${itemRows(items, false, "r" + room.id) || `<div class="empty">Nothing loose in this room.</div>`}</div>
     <div class="actions"><button class="btn small" id="addLoose">+ Add item here</button></div>`;
   $("#addBin").onclick = () => addBin(room);
-  $("#addLoose").onclick = () => addItem(loc);
-  bindItemRows(items);
+  $("#addLoose").onclick = () => addItem({ room_id: room.id });
+  view.querySelectorAll("details.bin").forEach(d => d.addEventListener("toggle", () => {
+    d.open ? openBins.add(+d.dataset.bin) : openBins.delete(+d.dataset.bin); saveOpenBins();
+  }));
+  view.querySelectorAll("[data-addto]").forEach(el => el.onclick = () => addItem({ bin_id: +el.dataset.addto }));
+  bindItemRows(items.concat(...bins.map(b => b.items)));
 }
 
 function addBin(room) {
   formSheet(`New bin in ${room.name}`, [{ name: "name", label: "Bin name", required: true }], "Add bin", async (d, close) => {
     const b = await api("POST", "bins", { room_id: room.id, name: d.name });
-    close(); location.hash = `#/bin/${b.id}`;
+    close(); location.hash = `#bin-${b.id}`;
   });
 }
 
 async function binView(id) {
   const { bin, items } = await api("GET", `bins/${id}`);
-  const loc = { label: bin.name, ids: { bin_id: bin.id } };
   setChrome({
-    title: bin.name, back: `#/room/${bin.room_id}`,
-    fab: { label: "+ Item", action: () => addItem(loc) },
+    title: bin.name, back: `#room-${bin.room_id}`,
+    fab: { label: "+ Item", action: () => addItem({ bin_id: bin.id }) },
     more: () => menuSheet(bin.name, [
       { icon: "✏️", label: "Rename bin", action: () =>
           formSheet("Rename bin", [{ name: "name", label: "Bin name", value: bin.name, required: true }], "Save",
@@ -348,25 +419,25 @@ async function binView(id) {
         } },
       { icon: "📤", label: "Delete bin, keep items in room", action: () =>
           confirmSheet(`Delete "${bin.name}"? Its items move to ${bin.room_name} (no bin).`, "Delete bin",
-            async () => { await api("DELETE", `bins/${bin.id}?keep_items=1`); toast("Bin deleted"); location.hash = `#/room/${bin.room_id}`; }) },
+            async () => { await api("DELETE", `bins/${bin.id}?keep_items=1`); toast("Bin deleted"); location.hash = `#room-${bin.room_id}`; }) },
       { icon: "🗑️", label: "Delete bin and its items", danger: true, action: () =>
           confirmSheet(`Delete "${bin.name}" and its ${items.length} item(s)?`, "Delete all",
-            async () => { await api("DELETE", `bins/${bin.id}`); toast("Bin deleted"); location.hash = `#/room/${bin.room_id}`; }) },
+            async () => { await api("DELETE", `bins/${bin.id}`); toast("Bin deleted"); location.hash = `#room-${bin.room_id}`; }) },
     ]),
   });
   view.innerHTML = `
-    <div class="crumbs"><a href="#/">Home</a> › <a href="#/room/${bin.room_id}">${esc(bin.room_name)}</a> › ${esc(bin.name)}</div>
+    <div class="crumbs"><a href="#home">Home</a> › <a href="#room-${bin.room_id}">${esc(bin.room_name)}</a> › ${esc(bin.name)}</div>
     <h2>Items in this bin</h2>
-    <div class="list">${itemRows(items) || `<div class="empty">This bin is empty. Tap <b>+ Item</b> to add something.</div>`}</div>`;
+    <div class="list">${itemRows(items, false, "b" + bin.id) || `<div class="empty">This bin is empty. Tap <b>+ Item</b> to add something.</div>`}</div>`;
   bindItemRows(items);
 }
 
 async function searchView(term) {
   const items = await api("GET", "search?q=" + encodeURIComponent(term));
-  setChrome({ title: "Search", back: "#/" });
+  setChrome({ title: "Search", back: "#home", fab: { label: "+ Item", action: () => addItem() } });
   view.innerHTML = `
     <h2>${items.length} result${items.length == 1 ? "" : "s"} for “${esc(term)}”</h2>
-    <div class="list">${itemRows(items, true) || `<div class="empty">No items match.</div>`}</div>`;
+    <div class="list">${itemRows(items, true, "s") || `<div class="empty">No items match.</div>`}</div>`;
   bindItemRows(items);
 }
 
@@ -375,19 +446,19 @@ let searchTerm = "";
 // Navigate, clearing any active search (also works when the hash is unchanged).
 function go(hash) {
   searchTerm = ""; $("#q").value = "";
-  if (location.hash === hash || (hash === "#/" && !location.hash)) { render(); window.scrollTo(0, 0); }
+  if (location.hash === hash || (hash === "#home" && !location.hash)) { render(); window.scrollTo(0, 0); }
   else location.hash = hash;
 }
 async function render() {
   try {
     if (searchTerm) return await searchView(searchTerm);
-    const [, kind, id] = location.hash.split("/");
+    const [kind, id] = location.hash.slice(1).split("-");
     if (kind === "room" && id) return await roomView(id);
     if (kind === "bin" && id) return await binView(id);
     return await homeView();
   } catch (e) {
-    view.innerHTML = `<div class="empty">⚠️ ${esc(e.message)}<br><br><a href="#/">Go home</a></div>`;
-    setChrome({ title: "Home Inventory", back: "#/" });
+    view.innerHTML = `<div class="empty">⚠️ ${esc(e.message)}<br><br><a href="#home">Go home</a></div>`;
+    setChrome({ title: "Home Inventory", back: "#home" });
   }
 }
 

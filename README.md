@@ -25,6 +25,16 @@ Then open `http://<your-server-ip>:8080` on your phone or computer.
 
 Your data is saved to `./data/inventory.db` next to `docker-compose.yml`, so it survives restarts, rebuilds, and updates.
 
+## Install from GitHub (no clone)
+
+`docker-compose.install.yml` builds the image straight from this repo, so you can install with just that one file (or paste it into Portainer as a stack):
+
+```bash
+docker compose -f docker-compose.install.yml up -d
+```
+
+The repo is private, so Docker needs read access to it. The comments at the top of the file show the options (SSH key, token, or making the repo public). Data is kept in the `home-inventory-data` Docker volume.
+
 ## Common tasks
 
 | Task | Command |
@@ -58,4 +68,4 @@ app/static/          # single-page mobile web UI
 
 ## Browser-only demo
 
-`demo/index.html` is a self-contained version of the app that runs entirely in the browser with sample data (saved to the browser's local storage, no server needed). Open the file directly to try it. It also has a few UI additions not yet in the server version: add an item from any screen with a location picker, collapsible bins that list their items, and items with the same name grouped with a combined quantity.
+`demo/index.html` is a self-contained version of the app that runs entirely in the browser with sample data (saved to the browser's local storage, no server needed). Open the file directly to try it. The server version has the same UI: add an item from any screen with a location picker, collapsible bins that list their items, and items with the same name grouped with a combined quantity.

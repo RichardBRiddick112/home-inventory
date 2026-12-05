@@ -1,0 +1,38 @@
+# Home Inventory: install straight from GitHub, no clone needed.
+#
+#   docker compose -f docker-compose.install.yml up -d
+#
+# Works anywhere a compose file can be pasted, too (Portainer stacks, Synology
+# Container Manager, Unraid compose plugin, etc.).
+# Then open http://<your-server-ip>:8080
+#
+# The repo is private, so Docker needs permission to read it. Use ONE of these:
+#   1. SSH (recommended): keep the "git@github.com:..." context below. The machine
+#      running Docker needs an SSH key added to your GitHub account, loaded in
+#      ssh-agent (`ssh-add`), and `docker compose` run with that agent available.
+#   2. Token: swap in
+#        context: https://<github-token>@github.com/RichardBRiddick112/home-inventory.git#main
+#      using a fine-grained token with read-only "Contents" access to this repo.
+#      Keep this file private if you do: the token is stored in it.
+#   3. Make the repo public, then use
+#        context: https://github.com/RichardBRiddick112/home-inventory.git#main
+#
+# To update to the latest code later:
+#   docker compose -f docker-compose.install.yml up -d --build
+
+services:
+  home-inventory:
+    build:
+      context: git@github.com:RichardBRiddick112/home-inventory.git#main
+    image: home-inventory:latest
+    container_name: home-inventory
+    ports:
+      - "8080:8080"            # change the left number to use another port, e.g. "9000:8080"
+    volumes:
+      - home-inventory-data:/data   # your inventory database lives here
+    environment:
+      - TZ=America/Los_Angeles
+    restart: unless-stopped
+
+volumes:
+  home-inventory-data:
