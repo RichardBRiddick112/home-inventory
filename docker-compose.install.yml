@@ -5,13 +5,6 @@
 # The image is built automatically by GitHub Actions on every push to main and
 # published to GitHub Container Registry (ghcr.io).
 #
-# The image is private by default, like the repo. Either:
-#   a) make the package public once: GitHub > your profile > Packages >
-#      home-inventory > Package settings > Change visibility > Public
-#      (only the built app is public; the repo stays private), or
-#   b) log the server in once:  docker login ghcr.io -u RichardBRiddick112
-#      using a classic token with the "read:packages" scope as the password.
-#
 # Update to the latest version: pull the image again and recreate the container
 # (Compose Manager "Update Stack", or `docker compose pull && docker compose up -d`).
 

@@ -29,7 +29,7 @@ Your data is saved to `./data/inventory.db` next to `docker-compose.yml`, so it 
 
 GitHub Actions builds a Docker image on every push to `main` and publishes it to `ghcr.io/richardbriddick112/home-inventory:latest`. `docker-compose.install.yml` uses that image, so the server only needs that one file. On Unraid, paste it into a new Compose Manager stack. Data is stored in `/mnt/user/appdata/home-inventory`.
 
-The image is private by default, so either make the package public or run `docker login ghcr.io` on the server once. The comments in the file explain both.
+The image is public, so no login is needed.
 
 ## Common tasks
 
